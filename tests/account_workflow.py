@@ -70,6 +70,22 @@ with client() as anonymous,client() as customer,client() as administrator,client
     admin_document=administrator.get(admin_path)
     check(admin_document.status_code==200 and admin_document.content==document.content,'Customer and administrator PDFs differ.')
     inbox=administrator.get('/admin');check(inbox.status_code==200 and admin_path in inbox.text,'Administrator inbox omitted submitted record.')
+    status_path=f"/api/admin/submissions/{receipt['id']}/status"
+    check(customer.post(status_path,json={'status':'accepted'},headers={'Origin':origin}).status_code==403,'Customer changed a request status.')
+    check(administrator.post(status_path,json={'status':'accepted'},headers={'Origin':'https://evil.example'}).status_code==403,'Request status CSRF.')
+    check(administrator.post(status_path,json={'status':'paid'},headers={'Origin':origin}).status_code==400,'Unknown request status accepted.')
+    changed=administrator.post(status_path,json={'status':'accepted'},headers={'Origin':origin})
+    check(changed.status_code==200 and changed.json()['status']=='accepted','Administrator could not set the request status.')
+    check(administrator.get(admin_path).content==document.content,'Request status altered the archived PDF.')
+    accounts={row['username']:row for row in administrator.get('/api/admin/accounts').json()['accounts']}
+    reset_path=f"/api/admin/accounts/{accounts[user]['id']}/password";temporary=secrets.token_urlsafe(24);reset={'password':temporary,'confirmation':temporary}
+    admin_id=next(row['id'] for row in accounts.values() if row['role']=='admin')
+    check(customer.post(reset_path,json=reset,headers={'Origin':origin}).status_code==403,'Customer reset another password.')
+    check(administrator.post(reset_path,json={**reset,'confirmation':'different'},headers={'Origin':origin}).status_code==400,'Mismatched temporary password accepted.')
+    check(administrator.post(f'/api/admin/accounts/{admin_id}/password',json=reset,headers={'Origin':origin}).status_code==404,'Administrator password reset from the customer list.')
+    check(administrator.post(reset_path,json=reset,headers={'Origin':origin}).status_code==200,'Administrator could not reset a customer password.')
+    check(other.get('/api/quotes').status_code==401,'Password reset kept an older session.')
+    check(other.post('/api/auth/credentials',json={'username':user,'password':temporary},headers={'Origin':origin}).status_code==200,'Temporary password was refused.')
     history=customer.get('/api/quotes').json();check(any(row['id']==quote_id for row in history['quotes']),'Saved document absent from account history.')
     check(other.get('/api/quotes').json()['quotes']==[],'Cross-account history leak.')
     cookie=dict(customer.cookies)

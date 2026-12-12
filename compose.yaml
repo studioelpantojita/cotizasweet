@@ -22,6 +22,7 @@ services:
       API_BASE_URL: http://api-dotnet:8000
       OIDC_ALLOW_LOCAL_HTTP: 'false'
       TRUSTED_CLIENT_IP_HEADER: ${TRUSTED_CLIENT_IP_HEADER:-}
+      BUSINESS_WHATSAPP: ${BUSINESS_WHATSAPP:-}
       DATABASE_PATH: /app/data/web.sqlite
     ports: ['127.0.0.1:3000:3000']
     volumes: ['web-data:/app/data']

@@ -87,6 +87,12 @@ export async function authenticateAccount(username:unknown,password:unknown):Pro
 }
 export function disableAccount(id:string){schema().prepare('UPDATE accounts SET active=0,auth_version=auth_version+1 WHERE id=?').run(id);}
 export async function changePassword(id:string,password:unknown){validatePassword(password);const encoded=await hashPassword(password);schema().prepare('UPDATE accounts SET password_hash=?,auth_version=auth_version+1,failed_attempts=0,locked_until=0 WHERE id=?').run(encoded,id);}
+// Call only behind an administrator guard. Administrators keep their own password change.
+export async function resetCustomerPassword(id:string,password:unknown){
+ const account=getAccount(id);
+ if(!account?.active||account.role!=='customer')throw new AccountError('Solo se puede restablecer la contraseña de un cliente activo.',404);
+ await changePassword(id,password);
+}
 export async function accountSession(account:Account){
  const config=accountConfig(),ttl=3600,scopes=['quotes:read','quotes:write'];
  const token=await new SignJWT({scope:scopes.join(' '),role:account.role,...(account.role==='customer'&&hasPromotionEnrollment(account.id)?{promotion:promotionCampaignId}:{})})

@@ -34,6 +34,24 @@ def ruc(number):
     check=(11-sum(int(prefix[i])*w for i,w in enumerate(service.WEIGHTS))%11)%10
     return prefix+str(check)
 
+def company(document,name):
+    return {'clientType':'empresa','documentType':'ruc','clientDocument':document,'client':name}
+
+@pytest.mark.parametrize('provider',['disabled','decolecta'])
+def test_unavailable_source_keeps_name_as_declared(monkeypatch,provider):
+    monkeypatch.setenv('RUC_PROVIDER',provider)
+    forged={'ruc':'20999999990','legalName':'Escrita a mano','source':'Decolecta / SUNAT'}
+    quote=asyncio.run(service.verify_quote_identity({**company('20999999990','Escrita a mano'),'clientLookup':forged}))
+    assert quote['client']=='Escrita a mano'
+    assert quote['clientLookup']['source']==service.DECLARED_SOURCE and quote['clientLookup']['status']=='NO VERIFICADO'
+
+@pytest.mark.parametrize('document,name,status',[
+    ('20999999990','Nombre distinto',400),('20131312955','Empresa desconocida',404),('20999999991','Dígito inválido',400)])
+def test_available_source_still_rejects_wrong_identity(document,name,status):
+    with pytest.raises(service.LookupError) as caught:
+        asyncio.run(service.verify_quote_identity(company(document,name)))
+    assert caught.value.status==status
+
 def result(document):
     return service.normalized(document,{'ruc':document,'legalName':'Prueba de concurrencia'},'Prueba aislada',True)
 

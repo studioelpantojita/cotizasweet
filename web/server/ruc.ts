@@ -1,4 +1,4 @@
-import {isValidRuc,clientDocumentType} from '@/lib/identity';
+import {isValidRuc,clientDocumentType,declaredRucIdentity} from '@/lib/identity';
 import {rucIdentitySchema,type Quote} from '@/lib/quote';
 import {serviceBaseUrl} from './config';
 export class RucError extends Error {
@@ -28,7 +28,14 @@ export async function lookupRuc(ruc:string){
 export async function verifyIdentity(quote:Quote):Promise<Quote>{
  const documentType=clientDocumentType(quote);
  if(documentType!=='ruc')return {...quote,documentType,clientLookup:undefined};
- const clientLookup=await lookupRuc(quote.clientDocument);
+ let clientLookup;
+ try{clientLookup=await lookupRuc(quote.clientDocument);}
+ catch(e){
+  // An unavailable source must not block a company quote. The name is kept as declared
+  // and unverified; invalid or unknown RUCs and mismatched names are still rejected.
+  if(!(e instanceof RucError)||![429,503].includes(e.status))throw e;
+  return {...quote,documentType,clientLookup:declaredRucIdentity(quote.clientDocument,quote.client.trim())};
+ }
  if(quote.client.trim()!==clientLookup.legalName)throw new RucError('El nombre no coincide con el RUC. Vuelve a consultar el documento.',400);
  return {...quote,documentType,client:clientLookup.legalName,clientLookup};
 }

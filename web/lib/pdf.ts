@@ -1,4 +1,4 @@
-import {clientDocumentType} from './identity';
+import {clientDocumentType,isDeclaredRuc} from './identity';
 import {projectDetails} from './project-details';
 import {jsPDF} from 'jspdf';
 import {drawBrandSignature} from './brand-pdf';
@@ -59,7 +59,7 @@ export function createQuotePdf(input:Quote,id:string|undefined,fonts:PdfFonts){
  if(q.clientEmail)clientFields.push(`Correo: ${q.clientEmail}`);if(q.clientContact)clientFields.push(q.clientContact);
  const a=column('NOMBRE / RAZÓN SOCIAL',clientFields),b=column('MODALIDAD DEL SERVICIO',[locationLabel(q),locationDetail(q)||(q.locationMode==='pickup'&&q.address?'':'Ubicación por coordinar'),`${q.locationMode==='pickup'?'Dirección de recojo':'Dirección del servicio'}: ${q.address||'Por coordinar'}`].filter(Boolean));
  for(let i=0;i<Math.max(a.length,b.length);i++){need(6);for(const [line,x] of [[a[i],left],[b[i],110]] as const)if(line)write(line.text,x,y,line.size,line.bold,line.bold?c.ink:c.body);y+=4.7;}y+=4;
- if(q.clientLookup){flow(q.clientLookup.demo?'DATOS DE DEMOSTRACIÓN: el RUC y el nombre no fueron consultados en SUNAT.':`Identificación: ${q.clientLookup.source}${q.clientLookup.dataDate?' · Padrón al '+q.clientLookup.dataDate:''} · ${q.clientLookup.status} / ${q.clientLookup.condition}`,7.5,3.8,c.muted);y+=4;}
+ if(q.clientLookup){flow(isDeclaredRuc(q.clientLookup)?'RUC NO VERIFICADO: la razón social fue escrita manualmente y no se consultó en SUNAT.':q.clientLookup.demo?'DATOS DE DEMOSTRACIÓN: el RUC y el nombre no fueron consultados en SUNAT.':`Identificación: ${q.clientLookup.source}${q.clientLookup.dataDate?' · Padrón al '+q.clientLookup.dataDate:''} · ${q.clientLookup.status} / ${q.clientLookup.condition}`,7.5,3.8,c.muted);y+=4;}
  heading('Detalle del Proyecto');shadedText(projectDetails(q)||info.label,11);
  flow(`Objetivo del Proyecto: ${info.label}${q.eventDate?' · Fecha del evento: '+dateLabel(q.eventDate):''}`,8,4,c.muted);y+=3;
  if(q.items.some(item=>item.portfolioId||item.catalogId)){flow('PRECIOS REFERENCIALES PARA PRUEBAS. El negocio debe confirmar tarifas, contenido y disponibilidad antes de aceptar el servicio.',8,4,c.ink);y+=2;}

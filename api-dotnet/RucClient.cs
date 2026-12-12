@@ -6,6 +6,8 @@ using System.Text.Json.Nodes;
 public sealed class RucException(int status,string message,int? retryAfter=null):Exception(message) { public int Status {get;}=status; public int? RetryAfter {get;}=retryAfter; }
 public sealed class RucClient
 {
+    // Same literal in web/lib/identity.ts and api-python/ruc_service.py.
+    public const string DeclaredSource="Declarado por el usuario: no consultado en SUNAT";
     readonly HttpClient http;
     readonly string secret;
     public RucClient(HttpClient client,IConfiguration config)
@@ -44,7 +46,18 @@ public sealed class RucClient
     public async Task Verify(JsonObject quote,CancellationToken cancellation=default)
     {
         if(QuoteDomain.DocumentType(quote)!="ruc"){quote.Remove("clientLookup");return;}
-        var identity=await Lookup(QuoteDomain.S(quote,"clientDocument"),cancellation);
+        JsonObject identity;
+        try{identity=await Lookup(QuoteDomain.S(quote,"clientDocument"),cancellation);}
+        catch(RucException e) when(e.Status is 429 or 503) {
+            // A disconnected caller is not an unavailable source: do not save for it.
+            cancellation.ThrowIfCancellationRequested();
+            quote["clientLookup"]=new JsonObject {
+                ["ruc"]=QuoteDomain.S(quote,"clientDocument"),["legalName"]=QuoteDomain.S(quote,"client"),
+                ["status"]="NO VERIFICADO",["condition"]="Por confirmar",["source"]=DeclaredSource,
+                ["checkedAt"]=DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'",System.Globalization.CultureInfo.InvariantCulture),["demo"]=false
+            };
+            return;
+        }
         if(QuoteDomain.S(quote,"client")!=QuoteDomain.S(identity,"legalName"))throw new RucException(400,"El nombre no coincide con el RUC. Vuelve a consultar el documento.");
         quote["clientLookup"]=identity;
     }

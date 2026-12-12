@@ -169,11 +169,20 @@ async def lookup_ruc(ruc):
     # must not cancel the result awaited by other clients.
     return dict(await asyncio.shield(task))
 
+# Same literal in web/lib/identity.ts and api-dotnet/RucClient.cs.
+DECLARED_SOURCE='Declarado por el usuario: no consultado en SUNAT'
+
 async def verify_quote_identity(q):
     doc_type=q.get('documentType') or ('ruc' if q['clientType']=='empresa' or len(q['clientDocument'])==11 else 'dni')
     q['documentType']=doc_type
     if doc_type=='ruc':
-        result=await lookup_ruc(q['clientDocument'])
+        try: result=await lookup_ruc(q['clientDocument'])
+        except LookupError as error:
+            # Keep a declared, unverified name only when the source is unavailable.
+            if error.status not in (429,503): raise
+            q['clientLookup']={'ruc':q['clientDocument'],'legalName':q['client'].strip(),'status':'NO VERIFICADO',
+                'condition':'Por confirmar','source':DECLARED_SOURCE,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'demo':False}
+            return q
         if q['client'].strip()!=result['legalName']:
             raise LookupError(400,'El nombre no coincide con el RUC consultado. Vuelve a consultar el documento.')
         q['clientLookup']=result

@@ -2,7 +2,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {ValidationProvider,ValidationSummary,FieldError,focusQuoteField} from './quote-validation';
 import {clientDocumentType} from '@/lib/identity';
-import {ArrowLeft,ArrowRight,CakeSlice,Download,FileText,FolderOpen,Plus,Save,Send,Sparkles,Clock,CheckCheck} from 'lucide-react';
+import {submissionWhatsappLink} from '@/lib/whatsapp';
+import {ArrowLeft,ArrowRight,CakeSlice,Download,FileText,FolderOpen,Plus,Save,Send,Sparkles,Clock,CheckCheck,MessageCircle} from 'lucide-react';
 import {Tabs,TabsList,TabsTrigger,TabsContent} from '@/components/ui/tabs';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {Toaster} from '@/components/ui/sonner';
@@ -55,7 +56,7 @@ function stepForField(path:string){
  return 0;
 }
 
-export default function Studio({signedIn,isAdmin=false,offerAvailable=false,promotionEligible=false}:{signedIn:boolean;isAdmin?:boolean;offerAvailable?:boolean;promotionEligible?:boolean}){
+export default function Studio({signedIn,isAdmin=false,offerAvailable=false,promotionEligible=false,whatsapp=null}:{signedIn:boolean;isAdmin?:boolean;offerAvailable?:boolean;promotionEligible?:boolean;whatsapp?:string|null}){
  const [q,setQ]=useState<Quote>(()=>initialQuote());
  const [tab,setTab]=useState('new');
  const [step,setStep]=useState(0);
@@ -281,7 +282,7 @@ export default function Studio({signedIn,isAdmin=false,offerAvailable=false,prom
        <div className="wizard-step editor" id="quote-step-2" hidden={step!==2} inert={step!==2} aria-label="Entrega y condiciones"><LocationFields q={q} onChange={update}/><ValidityFields q={q} onChange={update}/><ConditionsFields q={q} onChange={update}/></div>
        <div className="wizard-step wizard-review" id="quote-step-3" hidden={step!==3} inert={step!==3} aria-label="Revisar propuesta">
         <div className="quote-panel"><div className="preview-bar"><span><Sparkles size={15}/> TU PROPUESTA, EN VIVO</span><button disabled={busy} onClick={()=>void previewPdf()}>Ver PDF</button></div><QuotePreview q={q}/></div>
-        <div className="quote-actions"><h3>Guarda y envía tu propuesta</h3><p className="wizard-export-note">{signedIn?'Guarda el PDF en tu cuenta y descárgalo para revisarlo. Después envía esa misma copia al negocio.':'Descarga tu PDF y envía la solicitud al negocio sin registrarte. El historial personal está disponible al crear una cuenta.'}</p><button className="btn full" disabled={busy} onClick={()=>void action('save')}><Download size={17}/>{busy?'Preparando…':'Guardar y descargar PDF'}</button><button className="btn secondary full" disabled={busy||!saved||!sameQuote(saved.quote,q)} onClick={()=>void action('send')}><Send size={17}/>Enviar Cotización</button><p className="caption"><CheckCheck size={14}/> El envío se registra en la bandeja del administrador. El correo está pendiente de configuración.</p>{saved&&sameQuote(saved.quote,q)&&<p className="saved-label">Guardado · {saved.id.slice(0,8).toUpperCase()}</p>}{receipt&&saved&&sameQuote(saved.quote,q)&&<p className="saved-label" role="status">Enviada al administrador · {new Date(receipt.submittedAt).toLocaleString('es-PE')} · {receipt.id.slice(0,8).toUpperCase()}</p>}</div>
+        <div className="quote-actions"><h3>Guarda y envía tu propuesta</h3><p className="wizard-export-note">{signedIn?'Guarda el PDF en tu cuenta y descárgalo para revisarlo. Después envía esa misma copia al negocio.':'Descarga tu PDF y envía la solicitud al negocio sin registrarte. El historial personal está disponible al crear una cuenta.'}</p><button className="btn full" disabled={busy} onClick={()=>void action('save')}><Download size={17}/>{busy?'Preparando…':'Guardar y descargar PDF'}</button><button className="btn secondary full" disabled={busy||!saved||!sameQuote(saved.quote,q)} onClick={()=>void action('send')}><Send size={17}/>Enviar Cotización</button><p className="caption"><CheckCheck size={14}/> El envío se registra en la bandeja del administrador. El correo está pendiente de configuración.</p>{saved&&sameQuote(saved.quote,q)&&<p className="saved-label">Guardado · {saved.id.slice(0,8).toUpperCase()}</p>}{receipt&&saved&&sameQuote(saved.quote,q)&&<p className="saved-label" role="status">Enviada al administrador · {new Date(receipt.submittedAt).toLocaleString('es-PE')} · {receipt.id.slice(0,8).toUpperCase()}</p>}{whatsapp&&receipt&&saved&&sameQuote(saved.quote,q)&&<a className="btn secondary full" href={submissionWhatsappLink(whatsapp,{id:receipt.id,eventDate:saved.quote.eventDate,total:money(saved.totalCents,saved.quote.currency)})} target="_blank" rel="noopener noreferrer"><MessageCircle size={17}/>Avisar por WhatsApp</a>}</div>
        </div>
        <footer className="wizard-controls"><button type="button" className="btn secondary wizard-save-draft" onClick={saveDraft}><Save size={16}/>Guardar borrador</button><div>{step>0&&<button type="button" className="btn secondary" onClick={()=>goToStep(step-1)}><ArrowLeft size={16}/>Anterior</button>}{step<steps.length-1&&<button type="button" className="btn" onClick={()=>goToStep(step+1)}>Continuar<ArrowRight size={16}/></button>}</div></footer>
       </div>

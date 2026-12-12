@@ -5,10 +5,11 @@ import {db} from './store';
 import {decodeHistoryCursor,encodeHistoryCursor} from './history-page';
 import {quoteSchema,totals,type SavedQuote} from '@/lib/quote';
 import {createQuotePdf,type PdfFonts} from '@/lib/pdf';
+import {isSubmissionStatus,type SubmissionStatus} from '@/lib/submission-status';
 
 // Snapshots belong to the authenticated account, independently of the selected API.
 // Never accept a PDF or an owner identifier supplied by a browser.
-export type QuoteSubmission={id:string;quoteId:string;owner:string;displayName:string;submittedAt:string;pdfSha256:string;record:SavedQuote;emailStatus:'not_configured'};
+export type QuoteSubmission={id:string;quoteId:string;owner:string;displayName:string;submittedAt:string;pdfSha256:string;record:SavedQuote;emailStatus:'not_configured';status:SubmissionStatus};
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 let fonts:PdfFonts|undefined;
 function tables(){
@@ -17,6 +18,8 @@ function tables(){
   id TEXT PRIMARY KEY,owner TEXT NOT NULL,payload TEXT NOT NULL,pdf BLOB NOT NULL,pdf_sha256 TEXT NOT NULL,created_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS quote_submissions (
   id TEXT PRIMARY KEY,quote_id TEXT NOT NULL UNIQUE,owner TEXT NOT NULL,display_name TEXT NOT NULL,submitted_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS quote_submission_status (
+  submission_id TEXT PRIMARY KEY,status TEXT NOT NULL,updated_at TEXT NOT NULL,updated_by TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS quote_submissions_history ON quote_submissions(submitted_at DESC,id DESC);`);
  return connection;
 }
@@ -50,9 +53,9 @@ export function archivedDocument(owner:string,id:string){
  return {record:JSON.parse(String(row.payload)) as SavedQuote,bytes,sha256};
 }
 function rowSubmission(row:Record<string,unknown>):QuoteSubmission{
- return {id:String(row.id),quoteId:String(row.quote_id),owner:String(row.owner),displayName:String(row.display_name),submittedAt:String(row.submitted_at),pdfSha256:String(row.pdf_sha256),record:JSON.parse(String(row.payload)) as SavedQuote,emailStatus:'not_configured'};
+ return {id:String(row.id),quoteId:String(row.quote_id),owner:String(row.owner),displayName:String(row.display_name),submittedAt:String(row.submitted_at),pdfSha256:String(row.pdf_sha256),record:JSON.parse(String(row.payload)) as SavedQuote,emailStatus:'not_configured',status:isSubmissionStatus(row.status)?row.status:'new'};
 }
-const selection=`SELECT s.*,d.payload,d.pdf_sha256 FROM quote_submissions s JOIN quote_documents d ON d.id=s.quote_id AND d.owner=s.owner`;
+const selection=`SELECT s.*,d.payload,d.pdf_sha256,t.status FROM quote_submissions s JOIN quote_documents d ON d.id=s.quote_id AND d.owner=s.owner LEFT JOIN quote_submission_status t ON t.submission_id=s.id`;
 export function submitQuote(owner:string,displayName:string,quoteId:string){
  if(!archivedDocument(owner,quoteId))return null;
  const connection=tables();
@@ -77,6 +80,12 @@ export function getSubmission(id:string){
  if(!idPattern.test(id))return null;
  const row=tables().prepare(selection+' WHERE s.id=?').get(id);
  return row?rowSubmission(row):null;
+}
+// Call only behind an administrator guard. The status is kept apart from the archived copy.
+export function setSubmissionStatus(id:string,status:SubmissionStatus,administrator:string){
+ if(!getSubmission(id))return null;
+ tables().prepare('INSERT INTO quote_submission_status VALUES (?,?,?,?) ON CONFLICT(submission_id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at,updated_by=excluded.updated_by').run(id,status,new Date().toISOString(),administrator);
+ return getSubmission(id);
 }
 export function documentResponse(document:NonNullable<ReturnType<typeof archivedDocument>>){
  return new Response(new Uint8Array(document.bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="E-A-Cotiza-${document.record.id.slice(0,8).toUpperCase()}.pdf"`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Document-SHA256':document.sha256}});

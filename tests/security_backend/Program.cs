@@ -101,6 +101,25 @@ foreach(var sample in new[]{
     try{await service.Lookup("20999999990");throw new Exception("Malformed upstream response accepted");}
     catch(RucException error){Check(!error.Message.Contains("private-example")&&error.Status==(sample.Item1==404?404:sample.Item1==429?429:503),"Unsafe upstream error");}
 }
+// An unavailable source keeps a declared name; wrong or unknown identities stay rejected.
+foreach(var sample in new[]{(503,"{}",0),(429,"{}",0),(404,"{}",404),(200,"{\"ruc\":\"20999999990\",\"legalName\":\"Otro nombre\"}",400)}){
+    using var http=new HttpClient(new StaticHandler(sample.Item1,sample.Item2));
+    var quote=JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"contracts","example-quote.json")))!.AsObject();
+    quote["clientType"]="empresa";quote["documentType"]="ruc";quote["clientDocument"]="20999999990";quote["client"]="Escrita a mano";
+    quote["clientLookup"]=JsonNode.Parse("{\"source\":\"Decolecta / SUNAT\"}");
+    var status=0;try{await new RucClient(http,Config()).Verify(quote);}catch(RucException error){status=error.Status;}
+    Check(status==sample.Item3,"Unexpected company identity decision");
+    if(status==0){
+        Check(quote["clientLookup"]!["source"]!.GetValue<string>()==RucClient.DeclaredSource && quote["client"]!.GetValue<string>()=="Escrita a mano","Forged or verified identity stored for an unavailable source");
+        QuoteDomain.Validate(JsonNode.Parse(quote.ToJsonString()));assertions++;
+    }
+}
+{
+    using var http=new HttpClient(new StaticHandler(503,"{}"));using var gone=new CancellationTokenSource();gone.Cancel();
+    var quote=JsonNode.Parse("{\"clientType\":\"empresa\",\"documentType\":\"ruc\",\"clientDocument\":\"20999999990\",\"client\":\"X\"}")!.AsObject();
+    var cancelled=false;try{await new RucClient(http,Config()).Verify(quote,gone.Token);}catch(OperationCanceledException){cancelled=true;}
+    Check(cancelled && quote["clientLookup"]==null,"Disconnected caller was saved as unavailable source");
+}
 foreach(var mutate in new Action<JsonObject>[] {
     q=>q["unexpectedField"]="x",
     q=>q["items"]![0]!["unexpectedField"]="x",
